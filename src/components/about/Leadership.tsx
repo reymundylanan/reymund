@@ -1,49 +1,64 @@
 "use client";
 
+import Image from "next/image";
+
 const stats = [
   { value: "2+", label: "Prime Branches" },
   { value: "50+", label: "Staff Professionals" },
   { value: "10k+", label: "Happy Clients" },
 ];
 
+const FOUNDERS = [
+  { name: "Ms. Jessa Aisa Rivera-Quimada, RN", role: "Co-Founder" },
+  { name: "Ms. Jessica Rivera-Lim, RN", role: "Founder" },
+];
+
 export default function Leadership() {
   return (
     <section className="bg-blush px-6 py-20">
       <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1fr_1.2fr]">
-        <div data-m="clip-photo" className="relative h-[420px] overflow-hidden rounded-3xl bg-gradient-to-br from-coral to-ink/40">
-          {/* Her photo: public/images/about/liberose.jpg (gold background until it is added). */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/about/liberose.jpg"
-            alt="Ms. Liberose T. Amir"
-            className="absolute inset-0 h-full w-full object-cover object-top"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-          />
-          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-5 text-white">
-            <p className="font-semibold">Ms. Liberose T. Amir,</p>
-            <p className="text-sm text-white/80">
-              Human Resources &amp; Visionary Client
-            </p>
+        {/* Framed portrait: a gold outline offset behind a white mat, caption on the mat
+            so nothing darkens the photo. Static on purpose (no scroll motion). */}
+        <figure className="relative self-center pb-4 pr-4 sm:pb-5 sm:pr-5">
+          <div aria-hidden className="absolute inset-0 left-4 top-4 rounded-[28px] border-2 border-coral/50 sm:left-5 sm:top-5" />
+          <div className="relative rounded-[28px] bg-white p-3 shadow-[0_24px_60px_-28px_rgba(59,42,31,0.45)] ring-1 ring-coral/20 sm:p-4">
+            <div className="relative aspect-[2048/1472] overflow-hidden rounded-[20px] bg-champagne/40">
+              <Image
+                src="/images/about/founders.jpg"
+                alt="The founders of Blush Spa & Aesthetics, Ms. Jessa Aisa Rivera-Quimada, RN and Ms. Jessica Rivera-Lim, RN"
+                fill
+                sizes="(min-width: 1280px) 560px, (min-width: 1024px) 45vw, 100vw"
+                className="object-cover"
+              />
+            </div>
+            <figcaption className="flex items-center gap-3 px-2 pb-1 pt-4">
+              <span aria-hidden className="h-10 w-1 shrink-0 rounded-full bg-coral" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-coral-dark">
+                  Founders of Blush Spa &amp; Aesthetics
+                </p>
+                <p className="mt-0.5 text-sm font-semibold leading-snug text-ink">
+                  Ms. Jessa Aisa Rivera-Quimada, RN · Ms. Jessica Rivera-Lim, RN
+                </p>
+              </div>
+            </figcaption>
           </div>
-        </div>
+        </figure>
 
         <div>
           <span className="inline-block rounded-full border border-coral/40 px-4 py-1.5 text-xs font-semibold text-coral-dark">
-            Corporate Leadership
+            Our Founders
           </span>
           <h2 data-m="title" className="mt-4 text-3xl font-semibold text-ink">
-            Driving Excellence Through{" "}
-            <span className="text-coral">People-First</span> Management.
+            Founded by Nurses, Built on{" "}
+            <span className="text-coral">Genuine Care</span>.
           </h2>
 
           <p className="mt-4 text-ink/70">
-            Under the stewardship of Ms. Liberose T. Amir, Blush Spa &amp;
-            Aesthetics has grown from a local vision to a regional benchmark
-            for aesthetic excellence. Her commitment to efficient service
-            management ensures that every client interaction is seamless and
-            rewarding.
+            Blush Spa &amp; Aesthetics was founded by Ms. Jessa Aisa Rivera-Quimada, RN and Ms. Jessica
+            Rivera-Lim, RN. As registered nurses, they built Blush on the standards of their profession —
+            safety, precision and genuine care — and have grown it from a local vision into a trusted name
+            for aesthetic excellence.
           </p>
           <p className="mt-4 text-ink/70">
             Our mission is simple yet profound: to empower our clients by
@@ -51,6 +66,15 @@ export default function Leadership() {
             treatments and therapeutic spa experiences, all while maintaining
             the highest standards of professional ethics.
           </p>
+
+          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+            {FOUNDERS.map((f) => (
+              <li key={f.name} className="rounded-2xl border border-coral/30 bg-white/70 px-4 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-coral-dark">{f.role}</p>
+                <p className="mt-0.5 font-semibold leading-snug text-ink">{f.name}</p>
+              </li>
+            ))}
+          </ul>
 
           <div data-m="wave" data-m-v="cascade" className="mt-8 grid grid-cols-3 gap-6 border-t border-ink/10 pt-6">
             {stats.map((stat) => (
