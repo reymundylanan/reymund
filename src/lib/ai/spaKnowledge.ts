@@ -118,7 +118,7 @@ export function knowledgeText(k: SpaKnowledge, now = new Date()): string {
 
 BRANCHES (Blush Spa & Aesthetics, Pagadian City) — these hours are current; always use them:
 ${branches}
-Facebook: facebook.com/blushspaxaesthetics · Instagram: @blushspaxaesthetics_onececilia
+Facebook: facebook.com/blushspaxaesthetics · Instagram: @blushspaxaesthetics · TikTok: @blushspaxaesthetics
 
 ACTIVE PROMOTIONS:
 ${promos}

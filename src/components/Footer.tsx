@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Mail, MessageCircle, Phone } from "lucide-react";
-import { FacebookIcon, InstagramIcon } from "@/components/icons/SocialIcons";
+import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/icons/SocialIcons";
 import { SPA_EMAIL, SPA_PHONE } from "@/components/InfoPage";
 
 const quickLinks = [
@@ -20,7 +20,8 @@ const support = [
 const pageUsername = process.env.NEXT_PUBLIC_MESSENGER_PAGE_USERNAME?.trim();
 const facebookUrl = process.env.NEXT_PUBLIC_FACEBOOK_URL?.trim() || "https://www.facebook.com/blushspaxaesthetics";
 const messengerUrl = pageUsername ? `https://m.me/${pageUsername}` : "";
-const instagramUrl = process.env.NEXT_PUBLIC_INSTAGRAM_URL?.trim() || "https://www.instagram.com/blushspaxaesthetics_onececilia/";
+const instagramUrl = process.env.NEXT_PUBLIC_INSTAGRAM_URL?.trim() || "https://www.instagram.com/blushspaxaesthetics/";
+const tiktokUrl = process.env.NEXT_PUBLIC_TIKTOK_URL?.trim() || "https://www.tiktok.com/@blushspaxaesthetics";
 
 export default function Footer() {
   return (
@@ -81,6 +82,11 @@ export default function Footer() {
             {instagramUrl && (
               <a href={instagramUrl} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="rounded-full bg-white/10 p-2 transition hover:bg-coral hover:text-white">
                 <InstagramIcon className="h-5 w-5" />
+              </a>
+            )}
+            {tiktokUrl && (
+              <a href={tiktokUrl} target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="rounded-full bg-white/10 p-2 transition hover:bg-coral hover:text-white">
+                <TikTokIcon className="h-5 w-5" />
               </a>
             )}
           </div>

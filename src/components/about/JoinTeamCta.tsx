@@ -37,7 +37,7 @@ export default function JoinTeamCta() {
               <p className="flex items-center gap-2 text-xs font-medium uppercase text-white/50">
                 <MapPin className="h-3.5 w-3.5" /> Main Hub
               </p>
-              <p className="mt-1">One Cecilia Building, Pagadian City</p>
+              <p className="mt-1">3rd Floor, One Cecilia Center, Pagadian City</p>
             </div>
           </div>
         </div>

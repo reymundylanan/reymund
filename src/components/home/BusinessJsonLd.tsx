@@ -30,6 +30,7 @@ export default async function BusinessJsonLd() {
           streetAddress: b.address ?? b.name,
           addressLocality: "Pagadian City",
           addressRegion: "Zamboanga del Sur",
+          postalCode: "7016",
           addressCountry: "PH",
         },
         ...(b.lat != null && b.lng != null ? { geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lng } } : {}),

@@ -7,7 +7,7 @@ export const adminBranches = [
   {
     id: "one-cecilia-center",
     name: "One Cecilia Center",
-    address: "3rd Floor, One Cecilia Center, corner Alano Street, R. Magsaysay St, Pagadian City, Zamboanga del Sur",
+    address: "3rd Floor, One Cecilia Center, corner Alano Street, Magsaysay Avenue, Pagadian City, Zamboanga del Sur 7016",
     region: "Zamboanga del Sur",
     manager: "",
     hours: "10:00 AM - 4:00 PM",
@@ -16,8 +16,8 @@ export const adminBranches = [
     phone: "+63 970 081 0473",
     facebook: "blushspaxaesthetics",
     facebookLabel: "Blush Spa & Aesthetics Pagadian",
-    instagram: "blushspaxaesthetics_onececilia",
-    instagramLabel: "blushspaxaesthetics_onececilia",
+    instagram: "blushspaxaesthetics",
+    instagramLabel: "blushspaxaesthetics",
   },
   {
     id: "robinson-mall",

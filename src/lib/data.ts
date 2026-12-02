@@ -226,7 +226,7 @@ export const branches: Branch[] = [
     name: "One Cecilia Center",
     hours: "10:00 am - 4:00 pm",
     address:
-      "3rd Floor, One Cecilia Center, corner Alano Street, R. Magsaysay St, Pagadian City, Zamboanga del Sur",
+      "3rd Floor, One Cecilia Center, corner Alano Street, Magsaysay Avenue, Pagadian City, Zamboanga del Sur 7016",
     open: true,
   },
   {
@@ -269,7 +269,7 @@ export const branchContacts: BranchContact[] = [
     rating: 4.9,
     area: "Pagadian",
     address:
-      "3rd Floor, One Cecilia Center, corner Alano Street, R. Magsaysay St, Pagadian City, Zamboanga del Sur",
+      "3rd Floor, One Cecilia Center, corner Alano Street, Magsaysay Avenue, Pagadian City, Zamboanga del Sur 7016",
     phone: "+63 0970 081 0473",
     email: "blushspaxaesthetics@gmail.com",
     facebook: "https://www.facebook.com/blushspaxaesthetics",
