@@ -22,7 +22,8 @@ export default function Leadership() {
         <figure className="relative self-center pb-4 pr-4 sm:pb-5 sm:pr-5">
           <div aria-hidden className="absolute inset-0 left-4 top-4 rounded-[28px] border-2 border-coral/50 sm:left-5 sm:top-5" />
           <div className="relative rounded-[28px] bg-white p-3 shadow-[0_24px_60px_-28px_rgba(59,42,31,0.45)] ring-1 ring-coral/20 sm:p-4">
-            <div className="relative aspect-[2048/1472] overflow-hidden rounded-[20px] bg-champagne/40">
+            {/* Gold frame, the same as the Services category cards. */}
+            <div className="relative aspect-[2048/1472] overflow-hidden rounded-[20px] border-[3px] border-coral bg-champagne/40 ring-1 ring-champagne/60 ring-offset-2 ring-offset-white">
               <Image
                 src="/images/about/founders.jpg"
                 alt="The founders of Blush Spa & Aesthetics, Ms. Jessa Aisa Rivera-Quimada, RN and Ms. Jessica Rivera-Lim, RN"
