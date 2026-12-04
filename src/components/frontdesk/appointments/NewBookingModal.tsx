@@ -13,6 +13,7 @@ import type { ClientMatch } from "@/lib/walkinLinking";
 import { searchClientAccounts } from "@/lib/supabase/queries/walkins";
 import { BOOKING_SOURCES } from "@/lib/bookingSource";
 import type { OpenTime } from "@/lib/frontdesk/openTimes";
+import { isDuplicateBookingCode, newBookingCode } from "@/lib/bookingCode";
 
 type Service = { id: string; name: string; price: number; duration: string | null };
 type Staff = { id: string; full_name: string };
@@ -32,10 +33,6 @@ const field = "mt-1 w-full rounded-xl border border-nude bg-white px-3 py-2 text
 /** More than 5 minutes ago. */
 function isPast(d: Date) {
   return d.getTime() < Date.now() - 5 * 60_000;
-}
-
-function newBookingCode() {
-  return Math.random().toString(36).slice(2, 8).toUpperCase();
 }
 
 /** "13:30" → "1:30 PM". */
@@ -202,10 +199,19 @@ export default function NewBookingModal({ branchId, onClose, onCreated }: { bran
       notes: `${chosen.map((s) => s.name).join(", ")} with ${staffName} — ₱${total.toLocaleString()}.00`,
       staff_notes: notes.trim() || null,
     };
+    // A code already in use (very rare): try again with a fresh one.
+    const insert = async (values: Record<string, unknown>) => {
+      let r = await supabase.from("appointments").insert(values).select("id").single();
+      for (let tries = 0; tries < 3 && isDuplicateBookingCode(r.error); tries++) {
+        row.booking_code = newBookingCode();
+        r = await supabase.from("appointments").insert({ ...values, booking_code: row.booking_code }).select("id").single();
+      }
+      return r;
+    };
     // Newest columns first; leave out what isn't migrated yet.
-    let res = await supabase.from("appointments").insert({ ...row, visit_type: "appointment", booking_source: source }).select("id").single();
-    if (res.error && isNotMigratedError(res.error)) res = await supabase.from("appointments").insert({ ...row, visit_type: "appointment" }).select("id").single();
-    if (res.error && isNotMigratedError(res.error)) res = await supabase.from("appointments").insert(row).select("id").single();
+    let res = await insert({ ...row, visit_type: "appointment", booking_source: source });
+    if (res.error && isNotMigratedError(res.error)) res = await insert({ ...row, visit_type: "appointment" });
+    if (res.error && isNotMigratedError(res.error)) res = await insert(row);
     if (res.error || !res.data) {
       setSaving(false);
       logQueryError("NewBooking insert", res.error);

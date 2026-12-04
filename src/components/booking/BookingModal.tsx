@@ -8,6 +8,7 @@ import { normalizePhone } from "@/lib/profileValidation";
 import Link from "next/link";
 import Image from "next/image";
 import { useBranches } from "@/lib/useBranches";
+import { isDuplicateBookingCode, newBookingCode } from "@/lib/bookingCode";
 import {
   timeSlots,
   type BranchService,
@@ -17,7 +18,7 @@ import StaffProfileDetails from "@/components/booking/StaffProfileDetails";
 import MyGlowIntroCard from "@/components/booking/MyGlowIntroCard";
 import { createClient } from "@/lib/supabase/client";
 import { useServiceTimingClock } from "@/lib/serviceTiming";
-import { isSlotPast } from "@/lib/slotTime";
+import { isSlotPast, manilaNow, toManilaClock } from "@/lib/slotTime";
 import { getStaffShiftsForRange, toDateKey, type StaffOffRecord } from "@/lib/supabase/queries/staffShifts";
 import { getStaffTransferredIntoBranch, getApprovedTransferDatesForBranch } from "@/lib/supabase/queries/branchTransferRequests";
 import {
@@ -183,10 +184,17 @@ function generateTimeSlots(startHour: number, endHour: number): string[] {
   return slots;
 }
 
+/** Used only if a branch's hours (Admin → Branches) can't be read. */
 const BRANCH_TIME_SLOTS: Record<string, string[]> = {
   "one-cecilia-center": generateTimeSlots(8, 18),
   "robinson-mall": generateTimeSlots(10, 20),
 };
+
+/** Closing time in minutes from "8:00 AM - 7:00 PM". */
+function closingMinutes(hours: string | null): number | null {
+  const parts = hours?.split(" - ");
+  return parts && parts.length === 2 ? parseTime12h(parts[1]) : null;
+}
 
 /** Slots for a branch added in Admin, from its hours ("9:00 AM - 8:00 PM"): last start an hour before closing. */
 function slotsFromHours(hours: string | null): string[] | null {
@@ -199,7 +207,7 @@ function slotsFromHours(hours: string | null): string[] | null {
 }
 
 function isBeforeToday(date: Date) {
-  const today = new Date();
+  const today = manilaNow();
   today.setHours(0, 0, 0, 0);
   return date.getTime() < today.getTime();
 }
@@ -257,6 +265,12 @@ function isSlotAfterCutoff(time: string) {
   return hour24 >= 13;
 }
 
+/** Runs past 1 PM (an afternoon off starts then). */
+function endsAfterCutoff(time: string, durationMinutes: number) {
+  const [h, m] = to24Hour(time).split(":").map(Number);
+  return h * 60 + m + durationMinutes > 13 * 60;
+}
+
 export default function BookingModal({
   service,
   onClose,
@@ -301,7 +315,7 @@ export default function BookingModal({
   const [professionalId, setProfessionalId] = useState<string | "any" | null>(
     null
   );
-  const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(new Date()));
+  const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(manilaNow()));
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [contactPhone, setContactPhone] = useState("");
@@ -318,7 +332,7 @@ export default function BookingModal({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Live clock (30s tick) so today's passed time slots disable themselves.
-  const now = useServiceTimingClock();
+  const now = toManilaClock(useServiceTimingClock());
   // Shown on the time step when a chosen time passed before the booking was saved.
   const [timeNotice, setTimeNotice] = useState<string | null>(null);
   // What was actually saved, for the summary on the final screen.
@@ -673,7 +687,7 @@ export default function BookingModal({
   const subtotal = lineItems.reduce((sum, s) => sum + s.price, 0);
   // A promo is charged at the package price, not the services added up.
   const total = promo ? promoPrice ?? 0 : subtotal;
-  const payNowDisabled = branchHours ? !isOpenNow(branchHours, new Date()) : false;
+  const payNowDisabled = branchHours ? !isOpenNow(branchHours, manilaNow()) : false;
   // The selected branch's GCash setup (060); Pay Now is off until Admin completes it.
   const branchGcash = gcash && gcashBranch === branchUuid ? gcash : null;
   const payNowOff = !!branchGcash && !branchGcash.payNowEnabled;
@@ -766,7 +780,7 @@ export default function BookingModal({
 
       // Final guard: the chosen slot may have passed while the client was
       // on the confirm/payment steps. Never save a booking in the past.
-      if (isSlotPast(selectedDate, selectedTime, new Date())) {
+      if (isSlotPast(selectedDate, selectedTime, manilaNow())) {
         setTimeNotice("That time has already passed. Please pick a later time.");
         setSelectedTime(null);
         setStep("time");
@@ -807,7 +821,7 @@ export default function BookingModal({
             (r) =>
               r.period === "full_day" ||
               (r.period === "morning" && !isSlotAfterCutoff(selectedTime)) ||
-              (r.period === "afternoon" && isSlotAfterCutoff(selectedTime))
+              (r.period === "afternoon" && endsAfterCutoff(selectedTime, totalDuration))
           );
           if (!allowedDates.has(dateKey) || overriddenByLeave) {
             setSaveError("This professional just became unavailable for that date/time. Please pick another slot.");
@@ -830,7 +844,7 @@ export default function BookingModal({
             (r) =>
               r.period === "full_day" ||
               (r.period === "morning" && !isSlotAfterCutoff(selectedTime)) ||
-              (r.period === "afternoon" && isSlotAfterCutoff(selectedTime))
+              (r.period === "afternoon" && endsAfterCutoff(selectedTime, totalDuration))
           );
           if (blockingConflict) {
             setSaveError("This professional just became unavailable for that date/time. Please pick another slot.");
@@ -854,7 +868,7 @@ export default function BookingModal({
         }
       }
 
-      const bookingCode = Math.random().toString(36).slice(2, 8).toUpperCase();
+      let bookingCode = newBookingCode();
       const scheduledDate = `${selectedDate.getFullYear()}-${(selectedDate.getMonth() + 1)
         .toString()
         .padStart(2, "0")}-${selectedDate.getDate().toString().padStart(2, "0")}`;
@@ -874,7 +888,15 @@ export default function BookingModal({
             ? promoNotes(serviceNames, professionalLabel, total)
             : `${serviceNames} with ${professionalLabel} — ₱${total.toLocaleString()}.00`,
       };
-      const insertAppt = (values: Record<string, unknown>) => supabase.from("appointments").insert(values).select("id").single();
+      // A code already in use (very rare): try again with a fresh one.
+      const insertAppt = async (values: Record<string, unknown>) => {
+        let res = await supabase.from("appointments").insert({ ...values, booking_code: bookingCode }).select("id").single();
+        for (let tries = 0; tries < 3 && isDuplicateBookingCode(res.error); tries++) {
+          bookingCode = newBookingCode();
+          res = await supabase.from("appointments").insert({ ...values, booking_code: bookingCode }).select("id").single();
+        }
+        return res;
+      };
       // A promo booking remembers its promo and the package price (067).
       let { data: appt, error } = await insertAppt(promo ? { ...row, promotion_id: promo.id, promo_price: total } : row);
       if (promo && error && isNotMigratedError(error)) ({ data: appt, error } = await insertAppt(row));
@@ -885,7 +907,9 @@ export default function BookingModal({
       }
 
       if (error || !appt) {
-        setSaveError(error?.message ?? "Failed to save booking.");
+        // The database's own booking check ("MB_REJECTED:SLOT_TAKEN:...") in plain words.
+        const message = error?.message?.replace(/^MB_REJECTED:[A-Z_]+:\s*/, "Sorry — ");
+        setSaveError(message ? (message.startsWith("Sorry") ? `${message}.` : message) : "Failed to save booking.");
         setSaving(false);
         return null;
       }
@@ -1475,7 +1499,7 @@ export default function BookingModal({
               <div>
                 <div className="flex items-center justify-between">
                   <button
-                    disabled={calendarMonth.getTime() <= startOfMonth(new Date()).getTime()}
+                    disabled={calendarMonth.getTime() <= startOfMonth(manilaNow()).getTime()}
                     onClick={() =>
                       setCalendarMonth(
                         new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1)
@@ -1556,25 +1580,25 @@ export default function BookingModal({
               <div className="relative">
               <div className="max-h-72 space-y-2 overflow-y-auto overscroll-contain pr-1 sm:absolute sm:inset-0 sm:max-h-none">
                 {(() => {
-                  const allSlots = BRANCH_TIME_SLOTS[branchId ?? ""] ?? slotsFromHours(branchHours) ?? timeSlots;
+                  // Admin → Branches hours: last start an hour before closing.
+                  const allSlots = slotsFromHours(branchHours) ?? BRANCH_TIME_SLOTS[branchId ?? ""] ?? timeSlots;
                   const isTransferGuest = !!professionalId && transferGuestIds.has(professionalId);
                   const relevantOffDays = isTransferGuest
                     ? staffOffDays.filter((r) => r.source !== "transfer")
                     : staffOffDays;
                   const offPeriod = selectedDate ? periodOffForDate(selectedDate, relevantOffDays) : null;
                   const bookedOnDate = selectedDate ? professionalBookings[toDateKey(selectedDate)] : undefined;
-                  // A promo package must finish by closing time (the last slot of the day).
-                  const closeAt = allSlots.length ? to24Hour(allSlots[allSlots.length - 1]) : null;
-                  const closeMinutes = closeAt ? Number(closeAt.slice(0, 2)) * 60 + Number(closeAt.slice(3, 5)) : null;
+                  // Every booking must finish by closing time.
+                  const lastStart = allSlots.length ? to24Hour(allSlots[allSlots.length - 1]) : null;
+                  const closeMinutes =
+                    closingMinutes(branchHours) ?? (lastStart ? Number(lastStart.slice(0, 2)) * 60 + Number(lastStart.slice(3, 5)) + 60 : null);
                   const availableSlots = allSlots.filter((time) => {
-                    if (promo && closeMinutes != null) {
-                      const t = to24Hour(time);
-                      if (Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + totalDuration > closeMinutes) return false;
-                    }
-                    if (offPeriod) {
-                      const afterCutoff = isSlotAfterCutoff(time);
-                      if (offPeriod === "morning" ? !afterCutoff : afterCutoff) return false;
-                    }
+                    const t = to24Hour(time);
+                    const start = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+                    if (closeMinutes != null && start + totalDuration > closeMinutes) return false;
+                    // Off in the morning: start from 1 PM. Off in the afternoon: finish by 1 PM.
+                    if (offPeriod === "morning" && start < 13 * 60) return false;
+                    if (offPeriod === "afternoon" && start + totalDuration > 13 * 60) return false;
                     if (professionalId && professionalId !== "any") {
                       return isSlotFree(bookedOnDate, to24Hour(time), totalDuration, undefined, bufferMinutes);
                     }

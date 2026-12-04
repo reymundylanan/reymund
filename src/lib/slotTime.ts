@@ -16,3 +16,26 @@ export function slotStart(date: Date, time: string): Date {
 export function isSlotPast(date: Date, time: string, now: Date): boolean {
   return slotStart(date, time).getTime() <= now.getTime();
 }
+
+/** The spa's own clock: `d` as Philippine wall-clock time, in a Date whose
+ * local fields (hours, day, ...) read as Manila time. Booking slots and
+ * "today" follow the spa, not the device (a client abroad or with a wrong
+ * clock zone otherwise sees the wrong slots as passed or open). */
+export function toManilaClock(d: Date): Date {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return new Date(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+}
+
+export function manilaNow(): Date {
+  return toManilaClock(new Date());
+}
