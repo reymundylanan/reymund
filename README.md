@@ -89,7 +89,7 @@ To undo a bad release: Vercel → Deployments → pick the previous one → *Pro
 ## 6. Database
 
 - **`supabase/schema.sql`** — the whole database structure at a glance.
-- **`supabase/migrations/`** — every change to the database, numbered in order (`001` … `090`). All of them are applied to the live database.
+- **`supabase/migrations/`** — every change to the database, numbered in order (`001` … `091`). All of them are applied to the live database.
 - **`supabase/tests/`** — SQL checks you can run after a migration to confirm it worked.
 
 To change the database, add the next numbered file (e.g. `091_….sql`) and run it in Supabase → *SQL Editor*. Apply it **before** deploying code that depends on it, unless the file says otherwise.
