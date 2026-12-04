@@ -11,8 +11,7 @@ export default function JoinTeamCta() {
             <span className="text-coral">Professional Team</span>
           </h2>
           <p className="mt-4 max-w-md text-white/80">
-            Under the leadership of our founders, Ms. Jessa Aisa Rivera-Quimada, RN and
-            Ms. Jessica Rivera-Lim, RN, we are constantly
+            Under the leadership of our founder, Ms. Jessa Aisa Rivera-Quimada, RN, we are constantly
             expanding. If you are a certified aesthetician or wellness
             professional, we&apos;d love to hear from you.
           </p>

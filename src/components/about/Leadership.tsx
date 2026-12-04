@@ -8,10 +8,7 @@ const stats = [
   { value: "10k+", label: "Happy Clients" },
 ];
 
-const FOUNDERS = [
-  { name: "Ms. Jessa Aisa Rivera-Quimada, RN", role: "Co-Founder" },
-  { name: "Ms. Jessica Rivera-Lim, RN", role: "Founder" },
-];
+const FOUNDERS = [{ name: "Ms. Jessa Aisa Rivera-Quimada, RN", role: "Founder" }];
 
 export default function Leadership() {
   return (
@@ -26,7 +23,7 @@ export default function Leadership() {
             <div className="relative aspect-[2048/1472] overflow-hidden rounded-[20px] border-[3px] border-coral bg-champagne/40 ring-1 ring-champagne/60 ring-offset-2 ring-offset-white">
               <Image
                 src="/images/about/founders.jpg"
-                alt="The founders of Blush Spa & Aesthetics, Ms. Jessa Aisa Rivera-Quimada, RN and Ms. Jessica Rivera-Lim, RN"
+                alt="Ms. Jessa Aisa Rivera-Quimada, RN, founder of Blush Spa & Aesthetics"
                 fill
                 sizes="(min-width: 1280px) 560px, (min-width: 1024px) 45vw, 100vw"
                 className="object-cover"
@@ -36,10 +33,10 @@ export default function Leadership() {
               <span aria-hidden className="h-10 w-1 shrink-0 rounded-full bg-coral" />
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-coral-dark">
-                  Founders of Blush Spa &amp; Aesthetics
+                  Founder of Blush Spa &amp; Aesthetics
                 </p>
                 <p className="mt-0.5 text-sm font-semibold leading-snug text-ink">
-                  Ms. Jessa Aisa Rivera-Quimada, RN · Ms. Jessica Rivera-Lim, RN
+                  Ms. Jessa Aisa Rivera-Quimada, RN
                 </p>
               </div>
             </figcaption>
@@ -48,17 +45,17 @@ export default function Leadership() {
 
         <div>
           <span className="inline-block rounded-full border border-coral/40 px-4 py-1.5 text-xs font-semibold text-coral-dark">
-            Our Founders
+            Our Founder
           </span>
           <h2 data-m="title" className="mt-4 text-3xl font-semibold text-ink">
-            Founded by Nurses, Built on{" "}
+            Founded by a Nurse, Built on{" "}
             <span className="text-coral">Genuine Care</span>.
           </h2>
 
           <p className="mt-4 text-ink/70">
-            Blush Spa &amp; Aesthetics was founded by Ms. Jessa Aisa Rivera-Quimada, RN and Ms. Jessica
-            Rivera-Lim, RN. As registered nurses, they built Blush on the standards of their profession —
-            safety, precision and genuine care — and have grown it from a local vision into a trusted name
+            Blush Spa &amp; Aesthetics was founded by Ms. Jessa Aisa Rivera-Quimada, RN. As a registered
+            nurse, she built Blush on the standards of her profession — safety, precision and genuine
+            care — and has grown it from a local vision into a trusted name
             for aesthetic excellence.
           </p>
           <p className="mt-4 text-ink/70">
@@ -68,7 +65,7 @@ export default function Leadership() {
             the highest standards of professional ethics.
           </p>
 
-          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-6 grid gap-3 sm:max-w-sm">
             {FOUNDERS.map((f) => (
               <li key={f.name} className="rounded-2xl border border-coral/30 bg-white/70 px-4 py-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-coral-dark">{f.role}</p>
