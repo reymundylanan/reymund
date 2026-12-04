@@ -1,94 +1,162 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Blush Spa & Aesthetics — Website and Booking System
 
-## Getting Started
+Handover guide for the IT team taking over the system.
 
-First, run the development server:
+The system is one web application with three parts:
+
+| Part | Address | Who uses it |
+| --- | --- | --- |
+| Public website and online booking | `/` | Clients |
+| My Glow (client account) | `/my-glow` | Signed-in clients |
+| Admin portal | `/admin` | Owners / managers |
+| Front Desk portal | `/frontdesk` | Front desk staff |
+
+Live site: **https://glowsync-phi.vercel.app** (the project's working name was "GlowSync").
+
+---
+
+## 1. What it is built with
+
+| Piece | Used for | Account |
+| --- | --- | --- |
+| **Next.js 16** (React 19, TypeScript, Tailwind CSS 4) | The website and portals | — |
+| **Vercel** | Hosting; deploys automatically on every push to `main` | Vercel project |
+| **Supabase** (PostgreSQL, Auth, Storage) | Database, sign-in, uploaded photos, scheduled jobs | Supabase project `zxcgdirwkzdiufmhstau` |
+| **GitHub** | Source code | `reymundylanan/reymund` |
+| Google Gemini | AI assistant, review checks, report questions | Google AI Studio key |
+| Gmail (app password) | Emails to clients | The spa's Gmail |
+| Facebook Messenger | Booking reminders by Messenger (optional) | Meta app + the spa's Facebook Page |
+| Google Cloud OAuth / Facebook Login | Client sign-in with Google or Facebook | Google Cloud project, Meta app (set up in Supabase → Authentication → Providers) |
+
+Node.js 20 or newer is needed (developed on Node 24).
+
+---
+
+## 2. Taking over the accounts
+
+The code alone is not the system: the database, sign-ins and uploaded photos live in Supabase, and the live site lives in Vercel. Move all three:
+
+1. **GitHub** — Repository → Settings → *Transfer ownership* to your organization (or be added as an owner).
+2. **Vercel** — Project → Settings → *Transfer project* to your team. The domain and settings move with it.
+3. **Supabase** — Project → Settings → *Transfer project* to your organization. This keeps every client account, booking, payment and photo.
+
+Then replace the keys that belong to the developer's personal accounts (Gemini, Gmail, Messenger, Google OAuth) with your own, and enter them in Vercel (section 3). Change the Supabase secret key after the transfer as well.
+
+---
+
+## 3. Settings (environment variables)
+
+All settings are listed, with a note for each, in **`.env.example`**. The real values are handed over separately and must never be committed to Git.
+
+- **Live site:** Vercel → Project → Settings → *Environment Variables*. Redeploy after changing one.
+- **Your own computer:** copy `.env.example` to `.env.local` and fill it in.
+
+Required to run at all: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`.
+Everything else switches on a feature (email, AI, Messenger, push notifications, Google sign-in); the site works without them, minus that feature.
+
+---
+
+## 4. Running it on your own computer
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill in the values
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server with live reload |
+| `npm run build` | Production build (run before every release) |
+| `npm start` | Runs the production build |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` | Code checks (ESLint) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Stop `npm run dev` before running `npm run build`; the two share the `.next` folder.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## 5. Releasing changes
 
-To learn more about Next.js, take a look at the following resources:
+1. Make the change and run `npm test` and `npm run build`. Both must pass.
+2. Commit and push to `main` on GitHub.
+3. Vercel builds and publishes it automatically within a few minutes.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+To undo a bad release: Vercel → Deployments → pick the previous one → *Promote to Production*.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## 6. Database
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **`supabase/schema.sql`** — the whole database structure at a glance.
+- **`supabase/migrations/`** — every change to the database, numbered in order (`001` … `090`). All of them are applied to the live database.
+- **`supabase/tests/`** — SQL checks you can run after a migration to confirm it worked.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+To change the database, add the next numbered file (e.g. `091_….sql`) and run it in Supabase → *SQL Editor*. Apply it **before** deploying code that depends on it, unless the file says otherwise.
 
-## Messenger notifications
+**Security:** every table has Row Level Security. Clients only see their own records; Front Desk only sees its own branch; Admin sees everything. `SUPABASE_SECRET_KEY` bypasses these rules, so it is only ever used on the server.
 
-Clients connect Messenger from **My Glow**; GlowSync then sends appointment
-reminders (~24h before), updates (rescheduled / cancelled / no-show), and
-admin promo / booking broadcasts, each with a button that deep-links into
-the site. Design: `docs/superpowers/specs/2026-09-29-messenger-notifications-design.md`.
+**Photo storage (Supabase Storage buckets):** `avatars`, `branch-gallery`, `broadcast-images`, `gcash-qr`, `payment-receipts`, `review-photos`.
 
-**Deploy order: apply `supabase/migrations/047_messenger.sql` to the database BEFORE deploying this code — admin broadcasts (including email-only) and broadcast history depend on its new columns.**
+---
 
-Setup:
+## 7. Scheduled jobs
 
-1. **Meta app** — add the Messenger product, connect the Page, generate a
-   Page access token with `pages_messaging` and `pages_utility_messaging`.
-2. **Webhook** — callback `https://<site>/api/messenger/webhook`, verify
-   token = `MESSENGER_VERIFY_TOKEN`; subscribe the Page to `messages`,
-   `messaging_postbacks`, `messaging_referrals`,
-   `message_template_status_update`.
-3. **Env (Vercel + `.env.local`)** — `MESSENGER_PAGE_ID`,
-   `MESSENGER_PAGE_ACCESS_TOKEN`, `MESSENGER_APP_SECRET`,
-   `MESSENGER_VERIFY_TOKEN`, `MESSENGER_DISPATCH_SECRET` (any long random
-   string), `NEXT_PUBLIC_MESSENGER_PAGE_USERNAME`, `NEXT_PUBLIC_SITE_URL`.
-4. **Supabase** — apply `supabase/migrations/047_messenger.sql` in the SQL
-   Editor, then add Vault secrets:
-   `select vault.create_secret('https://<site>/api/messenger/dispatch', 'messenger_dispatch_url');`
-   `select vault.create_secret('<MESSENGER_DISPATCH_SECRET>', 'messenger_dispatch_secret');`
-5. **Templates** — `node --env-file=.env.local scripts/messenger-setup.ts`
-   (rerun if the site domain changes). Needs Node 22.18+ (TypeScript type
-   stripping); it may print a harmless `MODULE_TYPELESS_PACKAGE_JSON` warning.
-6. **Testing** — in Development mode only people with a role on the Meta
-   app receive messages; add testers under App Roles.
-7. **Real clients** — submit App Review for `pages_messaging` and
-   `pages_utility_messaging`, then switch the app to Live.
+These run on their own:
 
-Promos and booking invites only reach clients who messaged the Page in the
-last 24 hours (Meta policy); the rest are recorded as skipped.
+| Job | Where it runs | What it does |
+| --- | --- | --- |
+| `auto-no-show` (every minute) | Supabase `pg_cron` | Marks bookings as no-show when the client never arrives |
+| `client-reminders` (every 15 min) | Supabase `pg_cron` | Queues appointment reminders |
+| `notify-dispatch` (every minute) | Supabase → website | Sends queued emails and push notifications |
+| `messenger-reminders` / `messenger-dispatch` | Supabase → website | Messenger reminders |
+| `review-evaluations` (every 5 min) | Supabase → website | AI check of new reviews and review rewards |
+| `/api/cron/payment-reminders` (daily) | Vercel Cron (`vercel.json`) | Payment reminders |
 
-## Reviews & moderation
+The Supabase jobs call the website at addresses stored in **Supabase Vault** (Project → *Vault*): `notify_dispatch_url`, `messenger_dispatch_url`, `review_eval_url` and their matching secrets.
+**If the website moves to a new domain, update these Vault entries**, or emails, reminders and review checks stop. The secrets in Vault must equal `MESSENGER_DISPATCH_SECRET` and `REVIEW_EVAL_SECRET` in Vercel.
 
-Clients rate a completed visit (service, therapist, branch). Reviews go through
-SECURITY DEFINER functions, pass a server-side word filter, and admins moderate
-them at `/admin/reviews` (hide / show / remove / restore, with an audit log).
+---
 
-Blocked words live in the table `blocked_review_terms` (lowercase letters and
-single spaces only).
+## 8. Moving to the spa's own domain
 
-### Deploy runbook
+1. Vercel → Project → *Domains* → add the domain and follow the DNS steps.
+2. Set `NEXT_PUBLIC_SITE_URL` to the new address in Vercel and redeploy.
+3. Supabase → *Authentication* → *URL Configuration*: set the Site URL, and add `https://<new-domain>/auth/callback` under Redirect URLs.
+4. Google Cloud → *Credentials* → the OAuth client: add the new address under *Authorized JavaScript origins* and the Supabase callback under *Redirect URIs*.
+5. Update the Supabase Vault URLs (section 7) and, if Messenger is used, the webhook in the Meta app: `https://<new-domain>/api/messenger/webhook`.
 
-1. Apply `supabase/migrations/048_review_moderation.sql` in the Supabase SQL
-   Editor immediately before deploying this code. The old review forms stop
-   working once 048 is applied, and the new UI needs 048.
-2. Run `supabase/tests/048_reviews_check.sql` with the placeholders filled in.
-   It rolls back; all lines should say PASS or show the expected counts.
-3. Deploy/push right away (keep the gap to minutes).
-4. Manual pass: rate a visit, confirm it appears on `/team/<id>` and in
-   Reports, hide it in `/admin/reviews`, confirm it is gone from the staff page
-   and the client sees "Hidden by the spa", then restore it. Two admin tabs
-   should update live.
+---
+
+## 9. Staff accounts
+
+Admin → **Users & Roles** creates and manages staff accounts (Admin, Front Desk, Specialist), resets passwords and restricts users. Staff sign in with a **username** and password; clients sign in with Google or Facebook.
+Keep at least two Admin accounts with email addresses you can open, so one Admin can always reset the other's password.
+
+---
+
+## 10. Where things are in the code
+
+```
+src/app/            pages and API routes (Next.js App Router)
+  admin/            Admin portal
+  frontdesk/        Front Desk portal
+  my-glow/          client account
+  api/              server endpoints (bookings, payments, notifications, Messenger, cron)
+  auth/             sign-in callbacks and password reset
+src/components/     screens and parts of screens, grouped by area
+src/lib/            business rules, database queries, helpers (with *.test.ts tests)
+src/proxy.ts        runs before each page: keeps sign-ins fresh, guards /admin and /frontdesk
+public/images/      photos, logo and icons
+supabase/           database structure, migrations and checks
+scripts/            one-off setup scripts (e.g. Messenger page setup)
+```
+
+---
+
+## 11. Good to know
+
+- **Time zone:** all bookings, reports and schedules use Manila time (UTC+8).
+- **A device with the wrong clock** keeps getting signed out ("Request rate limit reached" or "Refresh result discarded"): sign-in sessions are checked against the device's clock. Set the device to update its time automatically.
+- **Supabase's built-in email** only sends a few auth emails (password resets) per hour. For regular use, set your own SMTP in Supabase → *Authentication* → *SMTP*.
+- This version of Next.js differs from older ones; its own documentation is in `node_modules/next/dist/docs/` after `npm install`.
