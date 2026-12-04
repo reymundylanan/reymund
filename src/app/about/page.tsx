@@ -9,7 +9,7 @@ import JoinTeamCta from "@/components/about/JoinTeamCta";
 
 export const metadata = {
   title: "About Us",
-  description: "Meet Blush Spa & Aesthetics — our story, our team of specialists and our two branches in Pagadian City: One Cecilia Center and Robinsons Pagadian.",
+  description: "Meet Blush Spa & Aesthetics — our story, our team of specialists and our branches.",
   alternates: { canonical: "/about" },
 };
 

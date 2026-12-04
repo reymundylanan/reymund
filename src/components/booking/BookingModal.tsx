@@ -7,8 +7,8 @@ import { isPhMobile, phMobileDigits, PH_MOBILE_HINT } from "@/lib/phMobile";
 import { normalizePhone } from "@/lib/profileValidation";
 import Link from "next/link";
 import Image from "next/image";
+import { useBranches } from "@/lib/useBranches";
 import {
-  branchContacts,
   timeSlots,
   type BranchService,
 } from "@/lib/data";
@@ -188,6 +188,16 @@ const BRANCH_TIME_SLOTS: Record<string, string[]> = {
   "robinson-mall": generateTimeSlots(10, 20),
 };
 
+/** Slots for a branch added in Admin, from its hours ("9:00 AM - 8:00 PM"): last start an hour before closing. */
+function slotsFromHours(hours: string | null): string[] | null {
+  const parts = hours?.split(" - ");
+  if (!parts || parts.length !== 2) return null;
+  const open = parseTime12h(parts[0]);
+  const close = parseTime12h(parts[1]);
+  if (open == null || close == null || close - 60 <= open) return null;
+  return generateTimeSlots(Math.ceil(open / 60), Math.floor(close / 60) - 1);
+}
+
 function isBeforeToday(date: Date) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -257,10 +267,11 @@ export default function BookingModal({
   /** Booking a promo package: the promo at each branch that offers it (first = the one clicked). */
   promoOptions?: PromoPackage[];
 }) {
+  const branchContacts = useBranches();
   const isPromo = !!promoOptions?.length;
   // "Book Now" on a service: it's pre-added once the client picks a branch.
   const preselect = !isPromo && service.preselect ? service : null;
-  const preselectBranch = preselect?.branchId && branchContacts.some((b) => b.id === preselect.branchId) ? preselect.branchId : null;
+  const preselectBranch = preselect?.branchId ?? null;
   // Spa Party from the Services page: straight to its packages (branch first, unless only one offers it).
   const party = !isPromo && service.group ? service : null;
   const partyBranch = party?.branchId && branchContacts.some((b) => b.id === party.branchId) ? party.branchId : null;
@@ -271,6 +282,8 @@ export default function BookingModal({
   const [branchId, setBranchId] = useState<string | null>(() =>
     promoOptions?.length === 1 ? branchContacts.find((b) => b.name === promoOptions[0].branchName)?.id ?? null : partyBranch ?? preselectBranch
   );
+  // Set once the live branch list knows this branch (a new branch isn't in the built-in list).
+  const selectedBranchName = branchContacts.find((b) => b.id === branchId)?.name;
   // Which branch the service was already pre-added for (so removing it sticks).
   const preselectedFor = useRef<string | null>(null);
   // "Book this party" on the Services page: select that package once it loads.
@@ -345,7 +358,7 @@ export default function BookingModal({
       .eq("name", selectedBranchContact.name)
       .maybeSingle()
       .then(({ data }) => setBranchHours((data?.hours as string) ?? null));
-  }, [branchId]);
+  }, [branchId, selectedBranchName]);
 
   useEffect(() => {
     setBranchUuid(null);
@@ -479,7 +492,7 @@ export default function BookingModal({
       }
       setServicesLoading(false);
     })();
-  }, [step, branchId, appointmentType]);
+  }, [step, branchId, appointmentType, selectedBranchName]);
 
   useEffect(() => {
     if (step !== "professional" || !branchId) return;
@@ -536,7 +549,7 @@ export default function BookingModal({
       }
       setStaffLoading(false);
     })();
-  }, [step, branchId]);
+  }, [step, branchId, selectedBranchName]);
 
   useEffect(() => {
     if (!professionalId || professionalId === "any") {
@@ -1095,10 +1108,12 @@ export default function BookingModal({
                       <MapPin className="h-3.5 w-3.5" /> {b.address}
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-ink">
-                    <Star className="h-3.5 w-3.5 fill-gold text-gold" />
-                    {b.rating}
-                  </span>
+                  {b.rating > 0 && (
+                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-ink">
+                      <Star className="h-3.5 w-3.5 fill-gold text-gold" />
+                      {b.rating}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -1541,7 +1556,7 @@ export default function BookingModal({
               <div className="relative">
               <div className="max-h-72 space-y-2 overflow-y-auto overscroll-contain pr-1 sm:absolute sm:inset-0 sm:max-h-none">
                 {(() => {
-                  const allSlots = BRANCH_TIME_SLOTS[branchId ?? ""] ?? timeSlots;
+                  const allSlots = BRANCH_TIME_SLOTS[branchId ?? ""] ?? slotsFromHours(branchHours) ?? timeSlots;
                   const isTransferGuest = !!professionalId && transferGuestIds.has(professionalId);
                   const relevantOffDays = isTransferGuest
                     ? staffOffDays.filter((r) => r.source !== "transfer")

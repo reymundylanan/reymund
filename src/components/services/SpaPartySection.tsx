@@ -4,7 +4,7 @@ import { useMemo, useRef } from "react";
 import Image from "next/image";
 import { CalendarHeart, Check, MapPin, PartyPopper, Users } from "lucide-react";
 import { useBooking } from "@/components/booking/BookingContext";
-import { branchContacts, branches as BRANCHES } from "@/lib/data";
+import { useBranches } from "@/lib/useBranches";
 import type { SpaPartyPackage } from "@/lib/supabase/queries/spaParty";
 import GlowGuide from "@/components/services/GlowGuide";
 import { spaPackageFacts, type GuideFacts } from "@/lib/glowGuide";
@@ -13,6 +13,7 @@ import { spaPackageFacts, type GuideFacts } from "@/lib/glowGuide";
  * Spa Packages. Book opens the booking window on the party packages. */
 export default function SpaPartySection({ packages }: { packages: SpaPartyPackage[] }) {
   const { open } = useBooking();
+  const branchContacts = useBranches();
   const sectionRef = useRef<HTMLElement>(null);
   // The GlowSync mascot introduces each package, like on the service cards.
   const guideItems = useMemo(() => packages.map((p) => spaPackageFacts(p, packages)), [packages]);
@@ -20,7 +21,7 @@ export default function SpaPartySection({ packages }: { packages: SpaPartyPackag
   // Where the parties happen: one branch gets an "Only at …" label with its address.
   const where = [...new Set(packages.flatMap((p) => p.branches))];
   const only = where.length === 1 ? where[0] : null;
-  const address = only ? BRANCHES.find((b) => b.name === only)?.address : null;
+  const address = only ? branchContacts.find((b) => b.name === only)?.address : null;
 
   function book(p: SpaPartyPackage) {
     // Only one branch has it: skip choosing the branch.

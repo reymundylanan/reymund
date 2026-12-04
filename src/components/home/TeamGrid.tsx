@@ -7,7 +7,7 @@ import { CalendarPlus, Star } from "lucide-react";
 import { GUIDE_FONTS, useGuideTravel, MASCOT_DESKTOP, TypeText, useMascotSize } from "@/components/guide/guideKit";
 import { PlayfulMascot } from "@/components/guide/MascotPlay";
 import { useBooking } from "@/components/booking/BookingContext";
-import { branchContacts } from "@/lib/data";
+import { useBranches } from "@/lib/useBranches";
 import { staffFacts } from "@/lib/staffGuide";
 import type { PublicStaff } from "@/lib/supabase/queries/staffProfiles";
 
@@ -17,6 +17,7 @@ const PANEL_W = 600; // room for the full-size mascot beside the text
  * clients choose them, what they do — with Book and View Profile. */
 export default function TeamGrid({ staff, categories }: { staff: PublicStaff[]; categories: Record<string, string[]> }) {
   const { open } = useBooking();
+  const branchList = useBranches();
   const mascotSize = useMascotSize();
   const gridRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -114,7 +115,7 @@ export default function TeamGrid({ staff, categories }: { staff: PublicStaff[]; 
 
   function book() {
     if (!active) return;
-    const branchId = branchContacts.find((b) => b.name === active.branchName)?.id;
+    const branchId = branchList.find((b) => b.name === active.branchName)?.id;
     open({ name: "", duration: "", price: 0, preselect: true, category: cats[0] ?? null, branchId, staffId: active.id });
     setActiveId(null);
   }

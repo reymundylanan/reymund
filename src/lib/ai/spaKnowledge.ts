@@ -39,7 +39,7 @@ export function openNow(hours: string | null, now = new Date()): boolean | null 
 
 export async function loadSpaKnowledge(supabase: SupabaseClient): Promise<SpaKnowledge> {
   const [branchRes, settingsRes, promos, staffRes] = await Promise.all([
-    supabase.from("branches").select("name, hours"),
+    supabase.from("branches").select("name, hours, address, phone").eq("status", "active").order("created_at"),
     supabase.from("spa_settings").select("grace_period_minutes").eq("id", true).maybeSingle(),
     getActivePromotions(supabase, 12).catch(() => [] as ActivePromotion[]),
     supabase.from("staff_members").select("full_name, department, branch:branches(name)").order("full_name"),
@@ -54,16 +54,23 @@ export async function loadSpaKnowledge(supabase: SupabaseClient): Promise<SpaKno
       branch: (Array.isArray(s.branch) ? s.branch[0]?.name : s.branch?.name) ?? "",
     }))
     .filter((s) => s.name && s.branch);
-  const dbHours = new Map(((branchRes.data ?? []) as { name: string; hours: string | null }[]).map((b) => [b.name, b.hours]));
+  type BranchRow = { name: string; hours: string | null; address: string | null; phone: string | null };
+  const rows = (branchRes.data ?? []) as BranchRow[];
+  // Every active branch in Admin → Branches (new ones included); the site's built-in list if that failed.
+  const branches: BranchInfo[] = branchRes.error || rows.length === 0
+    ? branchContacts.map((b) => ({ name: b.name, address: b.address, phone: b.phone, hours: b.hours[0]?.time ?? null }))
+    : rows.map((r) => {
+        const fallback = branchContacts.find((b) => b.name === r.name);
+        return {
+          name: r.name,
+          address: r.address || fallback?.address || "",
+          phone: r.phone || fallback?.phone || "",
+          hours: r.hours ?? fallback?.hours[0]?.time ?? null,
+        };
+      });
 
   return {
-    branches: branchContacts.map((b) => ({
-      name: b.name,
-      address: b.address,
-      phone: b.phone,
-      // Admin → Branches is the source of truth; the site's defaults otherwise.
-      hours: dbHours.get(b.name) ?? b.hours[0]?.time ?? null,
-    })),
+    branches,
     gracePeriodMinutes: (settingsRes.data as { grace_period_minutes: number } | null)?.grace_period_minutes ?? 10,
     promos,
     staff,

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MapPin, Navigation, Phone } from "lucide-react";
-import { branchContacts, branches } from "@/lib/data";
+import { useBranches } from "@/lib/useBranches";
 import { createClient } from "@/lib/supabase/client";
 
 function parseTime12h(s: string): number | null {
@@ -27,7 +27,8 @@ function isOpenNow(hours: string, now: Date): boolean {
 }
 
 export default function Branches() {
-  const [selected, setSelected] = useState<string>(branches[0].id);
+  const branches = useBranches();
+  const [selected, setSelected] = useState<string>(branches[0]?.id ?? "");
   const [dbHours, setDbHours] = useState<Record<string, string>>({});
   const [now, setNow] = useState(new Date());
 
@@ -48,9 +49,10 @@ export default function Branches() {
   }, []);
 
   const selectedBranch = branches.find((b) => b.id === selected) ?? branches[0];
+  if (!selectedBranch) return null;
   const mapQuery = encodeURIComponent(selectedBranch.address);
   const mapSrc = `https://www.google.com/maps?q=${mapQuery}&output=embed`;
-  const contact = branchContacts.find((c) => c.id === selectedBranch.id);
+  const contact = selectedBranch;
 
   return (
     <section id="branches" data-m="branches" className="mx-auto max-w-7xl px-6 py-20">
@@ -70,14 +72,14 @@ export default function Branches() {
               Luxury Comfort at Every Corner
             </h2>
             <p className="mt-3 max-w-xl text-ink/60">
-              With 2 locations across Pagadian City, our sanctuary is never too far.
+              With {branches.length} locations, our sanctuary is never too far.
               Each branch features our synchronized design language and premium
               facilities.
             </p>
 
             <div data-m-list className="mt-8 space-y-4">
           {branches.map((branch) => {
-            const hoursStr = dbHours[branch.name] ?? branch.hours;
+            const hoursStr = dbHours[branch.name] ?? branch.hours[now.getDay()]?.time ?? "";
             const open = hoursStr ? isOpenNow(hoursStr, now) : branch.open;
             return (
               <button
