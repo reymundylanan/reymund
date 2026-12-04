@@ -33,6 +33,7 @@ import { branchServiceCategories } from "@/lib/data";
 import { logQueryError } from "@/lib/supabase/logQueryError";
 import { getServiceMediaMap, type ServiceMediaItem } from "@/lib/serviceMedia";
 import { getServiceImage } from "@/lib/serviceImage";
+import { LEGACY_BRANCH_HREF } from "@/lib/branchSlug";
 
 type Branch = (typeof adminBranches)[number];
 
@@ -693,14 +694,20 @@ export default function BranchDetailView({ branch, onBack }: { branch: Branch; o
       const { error: upErr } = await supabase.storage
         .from("avatars")
         .upload(path, branchImageFile, { upsert: true });
-      if (!upErr) {
-        const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
-        imageUrl = urlData.publicUrl;
+      if (upErr) {
+        setBranchSaveError(`The photo couldn't be uploaded (${upErr.message}). Nothing was saved, please try again.`);
+        setSavingBranch(false);
+        return;
       }
+      const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
+      // Same file name on every change: the version makes browsers load the new photo.
+      imageUrl = `${urlData.publicUrl}?v=${Date.now()}`;
     }
 
+    // The two original branches are found by name across the site: keep it.
+    const nameLocked = !!LEGACY_BRANCH_HREF[branchForm.name];
     const { error: updateErr } = await supabase.from("branches").update({
-      name: branchDraft.name.trim(),
+      name: nameLocked ? branchForm.name : branchDraft.name.trim(),
       address: branchDraft.address.trim(),
       phone: branchDraft.phone.trim() || null,
       hours: branchDraft.hours.trim() || null,
@@ -1702,7 +1709,16 @@ export default function BranchDetailView({ branch, onBack }: { branch: Branch; o
               />
               <div>
                 <label className="text-xs font-medium uppercase text-ink/40">Branch Name</label>
-                <input required value={branchDraft.name} onChange={(e) => setBranchDraft({ ...branchDraft, name: e.target.value })} className="mt-1 w-full rounded-lg border border-ink/15 px-3 py-2 text-sm outline-none focus:border-coral" />
+                <input
+                  required
+                  value={branchDraft.name}
+                  readOnly={!!LEGACY_BRANCH_HREF[branchForm.name]}
+                  onChange={(e) => setBranchDraft({ ...branchDraft, name: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-ink/15 px-3 py-2 text-sm outline-none focus:border-coral read-only:bg-ink/5 read-only:text-ink/60"
+                />
+                {LEGACY_BRANCH_HREF[branchForm.name] && (
+                  <p className="mt-1 text-xs text-ink/50">This original branch&apos;s name is fixed: the website, booking and its page use it.</p>
+                )}
               </div>
               <div>
                 <label className="text-xs font-medium uppercase text-ink/40">Address</label>
