@@ -1646,8 +1646,8 @@ export default function BranchDetailView({ branch, onBack }: { branch: Branch; o
 
       {/* Edit Branch modal */}
       {editBranchOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-ink">Edit Branch</h2>
               <button onClick={() => setEditBranchOpen(false)} className="text-ink/40 hover:text-ink"><X className="h-5 w-5" /></button>
