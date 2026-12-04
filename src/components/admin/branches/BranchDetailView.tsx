@@ -34,6 +34,8 @@ import { logQueryError } from "@/lib/supabase/logQueryError";
 import { getServiceMediaMap, type ServiceMediaItem } from "@/lib/serviceMedia";
 import { getServiceImage } from "@/lib/serviceImage";
 import { LEGACY_BRANCH_HREF } from "@/lib/branchSlug";
+import PhoneInput from "@/components/PhoneInput";
+import { phMobileDigits, phMobileError } from "@/lib/phMobile";
 
 type Branch = (typeof adminBranches)[number];
 
@@ -167,6 +169,15 @@ function parseTime12h(s: string): number | null {
   if (p === "PM" && h !== 12) h += 12;
   if (p === "AM" && h === 12) h = 0;
   return h * 60 + min;
+}
+
+/** "9:00 AM - 8:00 PM" with closing after opening (booking times are built from it). */
+function validBranchHours(hours: string): boolean {
+  const parts = hours.trim().split(" - ");
+  if (parts.length !== 2) return false;
+  const open = parseTime12h(parts[0]);
+  const close = parseTime12h(parts[1]);
+  return open != null && close != null && close > open;
 }
 
 function isOpenNow(hours: string, now: Date): boolean {
@@ -684,6 +695,12 @@ export default function BranchDetailView({ branch, onBack }: { branch: Branch; o
   async function handleSaveBranch(e: React.FormEvent) {
     e.preventDefault();
     if (!branchUuid) { setBranchSaveError("Branch not found in database."); return; }
+    const phoneError = phMobileError(branchDraft.phone, { optional: true });
+    if (phoneError) { setBranchSaveError(`Phone: ${phoneError}`); return; }
+    if (!validBranchHours(branchDraft.hours)) {
+      setBranchSaveError('Hours: use the form "9:00 AM - 8:00 PM", with closing after opening. Booking times follow these hours.');
+      return;
+    }
     setSavingBranch(true);
     setBranchSaveError(null);
 
@@ -709,7 +726,7 @@ export default function BranchDetailView({ branch, onBack }: { branch: Branch; o
     const { error: updateErr } = await supabase.from("branches").update({
       name: nameLocked ? branchForm.name : branchDraft.name.trim(),
       address: branchDraft.address.trim(),
-      phone: branchDraft.phone.trim() || null,
+      phone: phMobileDigits(branchDraft.phone) || null,
       hours: branchDraft.hours.trim() || null,
       facebook: branchDraft.facebook.trim() || null,
       facebook_label: branchDraft.facebookLabel.trim() || null,
@@ -1727,21 +1744,10 @@ export default function BranchDetailView({ branch, onBack }: { branch: Branch; o
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs font-medium uppercase text-ink/40">Phone</label>
-                  <input
-                    value={branchDraft.phone}
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
-                      let formatted = digits;
-                      if (digits.startsWith("63")) {
-                        const rest = digits.slice(2);
-                        formatted = "+63 " + [rest.slice(0,3), rest.slice(3,6), rest.slice(6,10)].filter(Boolean).join(" ");
-                      } else if (digits.startsWith("0")) {
-                        const rest = digits.slice(1);
-                        formatted = "0" + [rest.slice(0,3), rest.slice(3,6), rest.slice(6,10)].filter(Boolean).join(" ");
-                      }
-                      setBranchDraft({ ...branchDraft, phone: formatted.trim() });
-                    }}
-                    placeholder="+63 9XX XXX XXXX"
+                  <PhoneInput
+                    value={phMobileDigits(branchDraft.phone)}
+                    onChange={(digits) => setBranchDraft({ ...branchDraft, phone: digits })}
+                    optional
                     className="mt-1 w-full rounded-lg border border-ink/15 px-3 py-2 text-sm outline-none focus:border-coral"
                   />
                 </div>

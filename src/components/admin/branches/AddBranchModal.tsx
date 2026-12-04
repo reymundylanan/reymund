@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Building2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import PhoneInput from "@/components/PhoneInput";
+import { phMobileError } from "@/lib/phMobile";
 
 const field =
   "mt-1.5 w-full rounded-xl border border-[#e8dcc0] bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink/35 focus:border-coral focus:ring-2 focus:ring-coral/15";
@@ -54,6 +56,8 @@ export default function AddBranchModal({
     if (form.address.trim().length < 5) return setError("Enter the branch address.");
     if (form.close <= form.open) return setError("Closing time must be after opening time.");
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError("That email address doesn't look right.");
+    const phoneError = phMobileError(form.phone, { optional: true });
+    if (phoneError) return setError(`Branch phone: ${phoneError}`);
 
     setSaving(true);
     setError(null);
@@ -145,7 +149,7 @@ export default function AddBranchModal({
             </label>
             <label className={label}>
               Phone
-              <input type="tel" value={form.phone} onChange={set("phone")} placeholder="e.g. 0917 123 4567" maxLength={30} className={field} />
+              <PhoneInput value={form.phone} onChange={(digits) => setForm({ ...form, phone: digits })} optional className={field} />
             </label>
             <label className={label}>
               Email

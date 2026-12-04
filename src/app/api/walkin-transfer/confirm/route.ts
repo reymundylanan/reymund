@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPhMobile, phMobileDigits, PH_MOBILE_HINT } from "@/lib/phMobile";
 import { checkSlot } from "@/lib/multiBranch/engine";
 import { fail, requireDesk, rpcFailure } from "@/lib/multiBranch/server";
 import { searchWalkin, type WalkinSearchBody } from "@/lib/multiBranch/walkinServer";
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
   const body = (await request.json()) as Body;
   const origin = gate.role === "front_desk" ? gate.branchId! : body.originBranchId;
   if (!origin) return NextResponse.json({ error: "Missing the walk-in's branch." }, { status: 400 });
+  // Philippine mobile numbers only (also checked in the form).
+  const walkinPhone = body.walkinPhone ? phMobileDigits(body.walkinPhone) : "";
+  if (walkinPhone && !isPhMobile(walkinPhone)) return NextResponse.json({ error: PH_MOBILE_HINT }, { status: 400 });
   if (!body.clientAgreed) return NextResponse.json({ error: "Get the client's agreement first.", code: "NEEDS_APPROVAL" }, { status: 400 });
   if (!body.walkinName?.trim() || !body.option?.branchId || !body.option.staffId) {
     return NextResponse.json({ error: "Missing client or destination." }, { status: 400 });
@@ -59,7 +63,7 @@ export async function POST(request: Request) {
     p_origin_branch: origin,
     p_client_id: body.clientId ?? null,
     p_walkin_name: body.walkinName.trim(),
-    p_walkin_phone: body.walkinPhone ?? null,
+    p_walkin_phone: walkinPhone || null,
     p_services: o.services.map((s) => ({ service_id: s.serviceId, name: s.name, price: s.price })),
     p_duration: o.duration,
     p_origin_price: body.originPrice ?? null,

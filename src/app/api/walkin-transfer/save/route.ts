@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPhMobile, phMobileDigits, PH_MOBILE_HINT } from "@/lib/phMobile";
 import { fail, requireDesk, rpcFailure } from "@/lib/multiBranch/server";
 import type { WalkinService } from "@/lib/multiBranch/walkin";
 
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
   if (!origin || !body.walkinName?.trim() || !body.services?.length) {
     return NextResponse.json({ error: "Missing client, branch or service." }, { status: 400 });
   }
+  // Philippine mobile numbers only (also checked in the form).
+  const walkinPhone = body.walkinPhone ? phMobileDigits(body.walkinPhone) : "";
+  if (walkinPhone && !isPhMobile(walkinPhone)) return NextResponse.json({ error: PH_MOBILE_HINT }, { status: 400 });
   const o = body.option ?? null;
   const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00`;
   const { data, error } = await gate.supabase.rpc("save_walkin_transfer_request", {
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
     p_origin_branch: origin,
     p_client_id: body.clientId ?? null,
     p_walkin_name: body.walkinName.trim(),
-    p_walkin_phone: body.walkinPhone ?? null,
+    p_walkin_phone: walkinPhone || null,
     p_services: body.services,
     p_duration: Math.round(body.duration || 60),
     p_origin_price: body.originPrice ?? null,
