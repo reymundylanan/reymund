@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isNetworkDrop, quietNetworkDrops } from "./networkNoise";
+import { isNetworkDrop, isRateLimited, quietNetworkDrops } from "./networkNoise";
 
 describe("isNetworkDrop", () => {
   it("recognises the browser's connection errors", () => {
@@ -13,6 +13,15 @@ describe("isNetworkDrop", () => {
     expect(isNetworkDrop(new Error("Failed to fetch"))).toBe(false); // not a network error type
     expect(isNetworkDrop("Failed to fetch")).toBe(false);
     expect(isNetworkDrop(null)).toBe(false);
+  });
+});
+
+describe("isRateLimited", () => {
+  it("recognises the Supabase rate limit only", () => {
+    const rate = Object.assign(new Error("Request rate limit reached"), { name: "AuthApiError", status: 429, code: "over_request_rate_limit" });
+    expect(isRateLimited(rate)).toBe(true);
+    expect(isRateLimited(Object.assign(new Error("Invalid login"), { name: "AuthApiError", status: 400 }))).toBe(false);
+    expect(isRateLimited(Object.assign(new Error("Too many"), { status: 429 }))).toBe(false);
   });
 });
 
