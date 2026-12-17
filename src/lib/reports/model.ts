@@ -13,7 +13,8 @@ export type ReportType =
   | "reviews"
   | "payments"
   | "cancellations"
-  | "walkins";
+  | "walkins"
+  | "attendance";
 
 export type ReportFilters = {
   from: string; // YYYY-MM-DD (Manila)
@@ -84,6 +85,25 @@ export type RawReview = {
   photos: number;
 };
 
+/** One staff member's attendance on one day (Front Desk → Staff Schedule). */
+export type RawAttendance = {
+  id: string;
+  date: string; // YYYY-MM-DD (Manila)
+  staffId: string;
+  staffName: string;
+  branchId: string;
+  branchName: string;
+  shiftStart: string; // "HH:MM[:SS]"
+  shiftEnd: string;
+  timeIn: string | null; // ISO
+  timeOut: string | null;
+  status: string;
+  breaks: { start: string; end: string | null }[];
+};
+
+/** A day off: the whole day, or just the morning or afternoon. */
+export type RawDayOff = { staffId: string; date: string; period: string };
+
 export type ReportData = {
   appointments: RawAppointment[];
   payments: RawPayment[];
@@ -92,6 +112,9 @@ export type ReportData = {
   returningClientIds: Set<string>;
   staff: { id: string; name: string; department: string | null; branchId: string | null }[];
   branches: { id: string; name: string }[];
+  /** Staff attendance and days off (none if they couldn't load). */
+  attendance?: RawAttendance[];
+  daysOff?: RawDayOff[];
 };
 
 export type Cell = string | number;
@@ -121,5 +144,6 @@ export const REPORT_CATALOG: { type: ReportType; title: string; blurb: string; f
   { type: "services", title: "Service Performance", blurb: "Bookings, completions, revenue and ratings per service.", filters: ["branch", "staff"] },
   { type: "payments", title: "Payments", blurb: "Every payment: paid, pending, verified, cash and GCash.", filters: ["branch", "status"] },
   { type: "cancellations", title: "Cancellations & No-Shows", blurb: "Lost bookings by service, staff and branch, and repeat no-shows.", filters: ["branch", "staff", "service"] },
+  { type: "attendance", title: "Staff Attendance", blurb: "Punch-ins, late arrivals, breaks, days off and hours worked for each staff member.", featured: true, filters: ["branch", "staff"] },
   { type: "walkins", title: "Walk-Ins", blurb: "Walk-in volume, service times, and walk-ins by service, branch and staff.", filters: ["branch", "staff", "service"] },
 ];

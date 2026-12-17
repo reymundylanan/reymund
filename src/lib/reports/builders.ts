@@ -1,5 +1,5 @@
 // Report builders: real records in → Report out. Pure and deterministic.
-import type { Cell, Column, RawAppointment, RawPayment, RawReview, Report, ReportData, ReportFilters, ReportSection, ReportType, SummaryItem } from "./model";
+import type { Cell, Column, RawAppointment, RawAttendance, RawPayment, RawReview, Report, ReportData, ReportFilters, ReportSection, ReportType, SummaryItem } from "./model";
 import { REPORT_CATALOG } from "./model";
 
 export type ApptState = "completed" | "in_service" | "upcoming" | "cancelled" | "no_show";
@@ -627,7 +627,243 @@ function walkinsReport(data: ReportData, f: ReportFilters): Partial<Report> {
   };
 }
 
-const BUILDERS: Record<ReportType, (d: ReportData, f: ReportFilters) => Partial<Report>> = {
+// ── Staff attendance ─────────────────────────────────────────────────────
+
+/** Minutes after a shift start before an arrival counts as late. */
+export const LATE_GRACE_MINUTES = 5;
+
+// Manila is UTC+8 all year (no daylight saving).
+const MANILA_OFFSET_MIN = 8 * 60;
+const manilaMinuteOfDay = (iso: string) => (((Math.floor(Date.parse(iso) / 60000) + MANILA_OFFSET_MIN) % 1440) + 1440) % 1440;
+const manilaDay = (d: Date) => new Date(d.getTime() + MANILA_OFFSET_MIN * 60000).toISOString().slice(0, 10);
+const timeToMin = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + (m || 0);
+};
+const clock12 = (min: number) => {
+  const h = Math.floor(min / 60) % 24;
+  return `${h % 12 || 12}:${String(min % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
+type AttendanceDay = {
+  date: string;
+  staffId: string;
+  staffName: string;
+  branchName: string;
+  shift: string;
+  shiftStart: number | null;
+  timeIn: number | null;
+  timeOut: number | null;
+  late: number;
+  breakMin: number;
+  worked: number | null;
+  kind: "present" | "on_duty" | "no_punch_out" | "no_punch_in" | "day_off";
+  halfDay: boolean;
+};
+
+const isLate = (d: AttendanceDay) => d.timeIn !== null && d.late > LATE_GRACE_MINUTES;
+
+function attendanceDay(a: RawAttendance, offPeriod: string | undefined, today: string, nowMs: number): AttendanceDay {
+  const start = timeToMin(a.shiftStart);
+  const end = timeToMin(a.shiftEnd);
+  const halfDay = offPeriod === "morning" || offPeriod === "afternoon";
+  const base = {
+    date: a.date,
+    staffId: a.staffId,
+    staffName: a.staffName,
+    branchName: a.branchName,
+    shift: `${clock12(start)} – ${clock12(end)}`,
+    shiftStart: start,
+    halfDay,
+  };
+  if (!a.timeIn) {
+    return { ...base, timeIn: null, timeOut: null, late: 0, breakMin: 0, worked: null, kind: "no_punch_in" };
+  }
+  const inMs = Date.parse(a.timeIn);
+  // Still on duty today: count up to now. A past day with no punch-out has no end.
+  const endMs = a.timeOut ? Date.parse(a.timeOut) : a.date === today ? nowMs : null;
+  let breakMin = 0;
+  for (const b of a.breaks) {
+    const bs = Date.parse(b.start);
+    const be = b.end ? Date.parse(b.end) : endMs;
+    if (be !== null && be > bs) breakMin += (be - bs) / 60000;
+  }
+  breakMin = Math.round(breakMin);
+  return {
+    ...base,
+    timeIn: manilaMinuteOfDay(a.timeIn),
+    timeOut: a.timeOut ? manilaMinuteOfDay(a.timeOut) : null,
+    // A half day off moves the start, and we don't know the new time.
+    late: halfDay ? 0 : Math.max(0, manilaMinuteOfDay(a.timeIn) - start),
+    breakMin,
+    worked: endMs === null ? null : Math.max(0, Math.round((endMs - inMs) / 60000 - breakMin)),
+    kind: a.timeOut ? "present" : a.date === today ? "on_duty" : "no_punch_out",
+  };
+}
+
+const DAY_STATUS: Record<AttendanceDay["kind"], string> = {
+  present: "Present",
+  on_duty: "On duty",
+  no_punch_out: "No punch-out",
+  no_punch_in: "No punch-in",
+  day_off: "Day off",
+};
+
+function attendanceReport(data: ReportData, f: ReportFilters, now: Date): Partial<Report> {
+  const today = manilaDay(now);
+  const nowMs = now.getTime();
+  const all = data.attendance ?? [];
+  const branchName = new Map(data.branches.map((b) => [b.id, b.name]));
+  const inScope = (staffId: string, branchId: string | null) => (!f.branchId || branchId === f.branchId) && (!f.staffId || staffId === f.staffId);
+  const off = new Map((data.daysOff ?? []).filter((d) => inPeriod(d.date, f)).map((d) => [`${d.staffId}|${d.date}`, d.period]));
+
+  const days: AttendanceDay[] = [];
+  for (const a of all) {
+    if (!inPeriod(a.date, f) || !inScope(a.staffId, a.branchId)) continue;
+    const period = off.get(`${a.staffId}|${a.date}`);
+    // Not punched in yet: a day off, or today / later, isn't a missed day.
+    if (!a.timeIn && (period === "full_day" || a.date >= today)) continue;
+    days.push(attendanceDay(a, period, today, nowMs));
+  }
+
+  // Days a branch was open (someone punched in there) where a staff member
+  // of that branch has no attendance at all and no day off: no punch-in.
+  const openDays = new Map<string, Set<string>>();
+  for (const a of all) {
+    if (!a.timeIn || !inPeriod(a.date, f) || a.date >= today) continue;
+    const set = openDays.get(a.branchId) ?? new Set<string>();
+    set.add(a.date);
+    openDays.set(a.branchId, set);
+  }
+  const hasRow = new Set(all.map((a) => `${a.staffId}|${a.date}`));
+  for (const st of data.staff) {
+    if (!st.branchId || !inScope(st.id, st.branchId)) continue;
+    for (const date of openDays.get(st.branchId) ?? []) {
+      const key = `${st.id}|${date}`;
+      if (hasRow.has(key) || off.get(key) === "full_day") continue;
+      days.push({ date, staffId: st.id, staffName: st.name, branchName: branchName.get(st.branchId) ?? "—", shift: "—", shiftStart: null, timeIn: null, timeOut: null, late: 0, breakMin: 0, worked: null, kind: "no_punch_in", halfDay: false });
+    }
+  }
+
+  // Whole days off (unless they came in anyway).
+  const punched = new Set(all.filter((a) => a.timeIn).map((a) => `${a.staffId}|${a.date}`));
+  for (const [key, period] of off) {
+    if (period !== "full_day") continue;
+    const [staffId, date] = key.split("|");
+    const st = data.staff.find((x) => x.id === staffId);
+    if (!st || !inScope(st.id, st.branchId) || punched.has(key)) continue;
+    days.push({ date, staffId, staffName: st.name, branchName: branchName.get(st.branchId ?? "") ?? "—", shift: "—", shiftStart: null, timeIn: null, timeOut: null, late: 0, breakMin: 0, worked: null, kind: "day_off", halfDay: false });
+  }
+
+  const worked = days.filter((d) => d.timeIn !== null);
+  const late = worked.filter(isLate);
+  const noPunchIn = days.filter((d) => d.kind === "no_punch_in");
+  const noPunchOut = days.filter((d) => d.kind === "no_punch_out");
+  const daysOff = days.filter((d) => d.kind === "day_off");
+  const totalWorked = worked.reduce((t, d) => t + (d.worked ?? 0), 0);
+  const lateMinutes = late.reduce((t, d) => t + d.late, 0);
+
+  const perStaff = [...groupBy(days, (d) => d.staffId).values()].map((ds) => {
+    const w = ds.filter((d) => d.timeIn !== null);
+    const l = w.filter(isLate);
+    return {
+      staff: ds[0].staffName,
+      branch: [...new Set(ds.map((d) => d.branchName))].join(", "),
+      worked: w.length,
+      late: l.length,
+      lateMin: l.reduce((t, d) => t + d.late, 0),
+      noPunchIn: ds.filter((d) => d.kind === "no_punch_in").length,
+      daysOff: ds.filter((d) => d.kind === "day_off").length,
+      hours: round1(w.reduce((t, d) => t + (d.worked ?? 0), 0) / 60),
+      avgBreak: w.length ? Math.round(avg(w.map((d) => d.breakMin))) : 0,
+      onTime: pct(w.length - l.length, w.length),
+    };
+  });
+
+  const findings: string[] = [];
+  if (!worked.length) {
+    findings.push("No punch-ins were recorded in this period. The Front Desk records attendance on Staff Schedule (Punch In / Punch Out).");
+  } else {
+    const mostLate = [...perStaff].filter((s) => s.late > 0).sort((a, b) => b.late - a.late || b.lateMin - a.lateMin)[0];
+    if (mostLate) findings.push(`${mostLate.staff} was late most often: ${mostLate.late} time${mostLate.late === 1 ? "" : "s"}, ${mostLate.lateMin} minutes in all.`);
+    const perfect = perStaff.filter((s) => s.worked >= 3 && s.late === 0).map((s) => s.staff);
+    if (perfect.length) findings.push(`On time every day: ${perfect.join(", ")}.`);
+  }
+  if (noPunchIn.length) findings.push(`${noPunchIn.length} day${noPunchIn.length === 1 ? "" : "s"} with no punch-in while the branch was open — either absent, or not punched in by the Front Desk.`);
+  if (noPunchOut.length) findings.push(`${noPunchOut.length} day${noPunchOut.length === 1 ? " has" : "s have"} a punch-in but no punch-out, so those hours aren't counted.`);
+
+  return {
+    summary: [
+      { label: "Staff", value: String(new Set(days.map((d) => d.staffId)).size) },
+      { label: "Days Worked", value: String(worked.length) },
+      { label: "On-Time Rate", value: worked.length ? `${pct(worked.length - late.length, worked.length)}%` : "—" },
+      { label: "Late Arrivals", value: late.length ? `${late.length} · ${lateMinutes} min` : "0" },
+      { label: "No Punch-In", value: String(noPunchIn.length) },
+      { label: "Days Off", value: String(daysOff.length) },
+      { label: "Hours Worked", value: `${round1(totalWorked / 60)} h` },
+      { label: "Avg Break", value: worked.length ? `${Math.round(avg(worked.map((d) => d.breakMin)))} min` : "—" },
+    ],
+    sections: [
+      {
+        title: "Attendance by Staff",
+        note: `Late means more than ${LATE_GRACE_MINUTES} minutes after the shift start. Hours worked leave out breaks.`,
+        columns: [
+          C("staff", "Staff"),
+          C("branch", "Branch"),
+          C("worked", "Days Worked", "number"),
+          C("late", "Late", "number"),
+          C("lateMin", "Minutes Late", "number"),
+          C("noPunchIn", "No Punch-In", "number"),
+          C("daysOff", "Days Off", "number"),
+          C("hours", "Hours Worked", "number"),
+          C("avgBreak", "Avg Break (min)", "number"),
+          C("onTime", "On Time", "percent"),
+        ],
+        rows: perStaff.sort((a, b) => b.hours - a.hours || a.staff.localeCompare(b.staff)),
+        chart: { labelKey: "staff", valueKey: "hours" },
+      },
+      {
+        title: "Daily Attendance Log",
+        columns: [
+          C("date", "Date"),
+          C("staff", "Staff"),
+          C("branch", "Branch"),
+          C("shift", "Shift"),
+          C("in", "Time In"),
+          C("out", "Time Out"),
+          C("late", "Late (min)", "number"),
+          C("break", "Break (min)", "number"),
+          C("hours", "Hours", "number"),
+          C("status", "Status"),
+        ],
+        rows: [...days]
+          .sort((a, b) => b.date.localeCompare(a.date) || a.staffName.localeCompare(b.staffName))
+          .map((d) => ({
+            date: fmtDate(d.date),
+            staff: d.staffName,
+            branch: d.branchName,
+            shift: d.shift,
+            in: d.timeIn === null ? "—" : clock12(d.timeIn),
+            out: d.timeOut === null ? "—" : clock12(d.timeOut),
+            late: d.timeIn === null ? "—" : d.late,
+            break: d.timeIn === null ? "—" : d.breakMin,
+            hours: d.worked === null ? "—" : round1(d.worked / 60),
+            status: isLate(d) && d.kind === "present" ? "Late" : DAY_STATUS[d.kind] + (d.halfDay ? " (half day off)" : ""),
+          })),
+      },
+      {
+        title: "Late Arrivals",
+        columns: [C("date", "Date"), C("staff", "Staff"), C("branch", "Branch"), C("start", "Shift Start"), C("in", "Time In"), C("late", "Minutes Late", "number")],
+        rows: [...late]
+          .sort((a, b) => b.late - a.late || b.date.localeCompare(a.date))
+          .map((d) => ({ date: fmtDate(d.date), staff: d.staffName, branch: d.branchName, start: d.shiftStart === null ? "—" : clock12(d.shiftStart), in: clock12(d.timeIn!), late: d.late })),
+      },
+    ],
+    findings,
+  };
+}
+
+const BUILDERS: Record<ReportType, (d: ReportData, f: ReportFilters, now: Date) => Partial<Report>> = {
   sales,
   appointments: appointmentsReport,
   staff: staffReport,
@@ -639,6 +875,7 @@ const BUILDERS: Record<ReportType, (d: ReportData, f: ReportFilters) => Partial<
   payments: paymentsReport,
   cancellations: cancellationsReport,
   walkins: walkinsReport,
+  attendance: attendanceReport,
 };
 
 export function filtersUsed(data: ReportData, f: ReportFilters, applies: string[]): [string, string][] {
@@ -653,7 +890,7 @@ export function filtersUsed(data: ReportData, f: ReportFilters, applies: string[
 
 export function buildReport(type: ReportType, data: ReportData, f: ReportFilters, now = new Date()): Report {
   const meta = REPORT_CATALOG.find((r) => r.type === type)!;
-  const part = BUILDERS[type](data, f);
+  const part = BUILDERS[type](data, f, now);
   return {
     type,
     title: `${meta.title} Report`,

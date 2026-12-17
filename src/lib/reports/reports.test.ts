@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCustomReport, buildReport } from "./builders";
 import { formatCell, toCsv, toExcelXml, toPrintHtml } from "./export";
-import type { RawAppointment, RawPayment, RawReview, ReportData, ReportFilters } from "./model";
+import type { RawAppointment, RawAttendance, RawPayment, RawReview, ReportData, ReportFilters } from "./model";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
@@ -158,6 +158,79 @@ describe("report builders", () => {
     expect(r.sections[0].columns.map((c) => c.key)).toEqual(["client", "amount"]);
     expect(r.sections[0].rows).toHaveLength(4);
     expect(r.summary).toContainEqual({ label: "Total Amount", value: "₱2,600.00" });
+  });
+});
+
+describe("staff attendance report", () => {
+  // Manila is UTC+8: 01:10Z is 9:10 AM.
+  const att = (o: Partial<RawAttendance>): RawAttendance => ({
+    id: Math.random().toString(36).slice(2),
+    date: "2026-09-28",
+    staffId: "s1",
+    staffName: "Ms. Mary",
+    branchId: A,
+    branchName: "One Cecilia Center",
+    shiftStart: "09:00:00",
+    shiftEnd: "18:00:00",
+    timeIn: null,
+    timeOut: null,
+    status: "out",
+    breaks: [],
+    ...o,
+  });
+  const withAttendance: ReportData = {
+    ...data,
+    attendance: [
+      // 10 minutes late, a 1-hour break: 9:10 AM–6:00 PM less 60 min = 470 min.
+      att({ timeIn: "2026-09-28T01:10:00Z", timeOut: "2026-09-28T10:00:00Z", breaks: [{ start: "2026-09-28T04:00:00Z", end: "2026-09-28T05:00:00Z" }] }),
+      // On time (8:58 AM), no break: 542 min.
+      att({ date: "2026-09-29", timeIn: "2026-09-29T00:58:00Z", timeOut: "2026-09-29T10:00:00Z" }),
+      // Never punched out.
+      att({ date: "2026-09-30", timeIn: "2026-09-30T01:00:00Z" }),
+    ],
+    // Ms. Gema has no attendance: a day off on the 29th, nothing on the 28th and 30th.
+    daysOff: [{ staffId: "s2", date: "2026-09-29", period: "full_day" }],
+  };
+  const later = new Date("2026-10-02T04:00:00Z");
+
+  it("counts days worked, lateness, breaks, hours, days off and missed punch-ins", () => {
+    const r = buildReport("attendance", withAttendance, f, later);
+    expect(val(r, "Days Worked")).toBe("3");
+    expect(val(r, "Late Arrivals")).toBe("1 · 10 min");
+    expect(val(r, "On-Time Rate")).toBe("66.7%");
+    expect(val(r, "No Punch-In")).toBe("2");
+    expect(val(r, "Days Off")).toBe("1");
+    expect(val(r, "Hours Worked")).toBe("16.9 h");
+    expect(val(r, "Avg Break")).toBe("20 min");
+    const mary = r.sections[0].rows.find((x) => x.staff === "Ms. Mary")!;
+    expect(mary).toMatchObject({ worked: 3, late: 1, lateMin: 10, hours: 16.9, onTime: 66.7 });
+    const log = r.sections[1].rows;
+    expect(log.find((x) => x.date === "Sep 28, 2026" && x.staff === "Ms. Mary")).toMatchObject({ in: "9:10 AM", out: "6:00 PM", late: 10, break: 60, hours: 7.8, status: "Late" });
+    expect(log.find((x) => x.date === "Sep 30, 2026" && x.staff === "Ms. Mary")).toMatchObject({ status: "No punch-out", hours: "—" });
+    expect(r.sections[2].rows).toEqual([{ date: "Sep 28, 2026", staff: "Ms. Mary", branch: "One Cecilia Center", start: "9:00 AM", in: "9:10 AM", late: 10 }]);
+    expect(r.findings.join(" ")).toContain("Ms. Mary was late most often");
+    expect(r.findings.join(" ")).toContain("no punch-out");
+  });
+
+  it("counts today's open shift up to now and doesn't call today missed", () => {
+    // 1:00 PM on the 30th: Ms. Mary has worked 4 hours; Ms. Gema may still come in.
+    const r = buildReport("attendance", withAttendance, f, new Date("2026-09-30T05:00:00Z"));
+    expect(r.sections[1].rows.find((x) => x.date === "Sep 30, 2026" && x.staff === "Ms. Mary")).toMatchObject({ status: "On duty", hours: 4 });
+    expect(val(r, "No Punch-In")).toBe("1");
+  });
+
+  it("filters to one staff member", () => {
+    const r = buildReport("attendance", withAttendance, { ...f, staffId: "s2" }, later);
+    expect(val(r, "Days Worked")).toBe("0");
+    expect(val(r, "No Punch-In")).toBe("2");
+    expect(val(r, "Days Off")).toBe("1");
+    expect(r.filtersUsed).toContainEqual(["Staff", "Ms. Gema"]);
+  });
+
+  it("explains an empty period", () => {
+    const r = buildReport("attendance", data, f, later);
+    expect(val(r, "Days Worked")).toBe("0");
+    expect(r.findings[0]).toContain("No punch-ins were recorded");
   });
 });
 

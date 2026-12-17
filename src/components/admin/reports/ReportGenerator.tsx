@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarCheck,
   CalendarX,
+  Clock,
   Download,
   FileSpreadsheet,
   FileText,
@@ -49,6 +50,7 @@ const ICONS: Record<ReportType, typeof Star> = {
   payments: Wallet,
   cancellations: CalendarX,
   walkins: Users,
+  attendance: Clock,
 };
 
 const APPT_STATUSES = [

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { logQueryError } from "@/lib/supabase/logQueryError";
-import type { RawAppointment, RawPayment, RawReview, ReportData } from "@/lib/reports/model";
+import type { RawAppointment, RawAttendance, RawDayOff, RawPayment, RawReview, ReportData } from "@/lib/reports/model";
 
 type Rel<T> = T | T[] | null;
 function one<T>(v: Rel<T>): T | null {
@@ -49,7 +49,7 @@ export async function loadReportData(supabase: SupabaseClient, from: string, to:
   const startIso = `${from}T00:00:00+08:00`;
   const endIso = `${to}T23:59:59.999+08:00`;
 
-  const [appts, pays, revs, staff, branches] = await Promise.all([
+  const [appts, pays, revs, staff, branches, attendance, daysOff] = await Promise.all([
     supabase
       .from("appointments")
       .select(`id, scheduled_date, start_time, status, session_status, walkin_phone, duration_minutes, arrival_time, service_started_at, completed_at, reschedule_count, ${EMBED}`)
@@ -72,6 +72,15 @@ export async function loadReportData(supabase: SupabaseClient, from: string, to:
       .limit(20000),
     supabase.from("staff_members").select("id, full_name, department, branch_id").order("full_name"),
     supabase.from("branches").select("id, name").order("name"),
+    supabase
+      .from("staff_attendance")
+      .select(
+        "id, staff_member_id, branch_id, attendance_date, status, shift_start, shift_end, time_in, time_out, staff:staff_members(full_name), branch:branches(name), breaks:staff_attendance_breaks(break_start, break_end)"
+      )
+      .gte("attendance_date", from)
+      .lte("attendance_date", to)
+      .limit(20000),
+    supabase.from("staff_shifts").select("staff_member_id, shift_date, period").gte("shift_date", from).lte("shift_date", to).limit(20000),
   ]);
 
   for (const [label, res] of [
@@ -80,6 +89,8 @@ export async function loadReportData(supabase: SupabaseClient, from: string, to:
     ["reviews", revs],
     ["staff", staff],
     ["branches", branches],
+    ["attendance", attendance],
+    ["days off", daysOff],
   ] as const) {
     logQueryError(`loadReportData ${label}`, res.error);
   }
@@ -204,6 +215,42 @@ export async function loadReportData(supabase: SupabaseClient, from: string, to:
     };
   });
 
+  type AttRow = {
+    id: string;
+    staff_member_id: string;
+    branch_id: string;
+    attendance_date: string;
+    status: string;
+    shift_start: string;
+    shift_end: string;
+    time_in: string | null;
+    time_out: string | null;
+    staff: Rel<{ full_name: string | null }>;
+    branch: Rel<{ name: string | null }>;
+    breaks: { break_start: string; break_end: string | null }[] | null;
+  };
+
+  const attendanceRows: RawAttendance[] = ((attendance.data ?? []) as unknown as AttRow[]).map((a) => ({
+    id: a.id,
+    date: a.attendance_date,
+    staffId: a.staff_member_id,
+    staffName: one(a.staff)?.full_name ?? "Former staff",
+    branchId: a.branch_id,
+    branchName: one(a.branch)?.name ?? "—",
+    shiftStart: a.shift_start,
+    shiftEnd: a.shift_end,
+    timeIn: a.time_in,
+    timeOut: a.time_out,
+    status: a.status,
+    breaks: (a.breaks ?? []).map((b) => ({ start: b.break_start, end: b.break_end })),
+  }));
+
+  const dayOffRows: RawDayOff[] = ((daysOff.data ?? []) as { staff_member_id: string; shift_date: string; period: string }[]).map((d) => ({
+    staffId: d.staff_member_id,
+    date: d.shift_date,
+    period: d.period,
+  }));
+
   // Returning = the client had a (non-cancelled) visit before the period.
   const ids = [...new Set(appointments.map((a) => a.clientId).filter((x): x is string => !!x))];
   const returningClientIds = new Set<string>();
@@ -231,5 +278,7 @@ export async function loadReportData(supabase: SupabaseClient, from: string, to:
       branchId: s.branch_id,
     })),
     branches: (branches.data ?? []) as { id: string; name: string }[],
+    attendance: attendanceRows,
+    daysOff: dayOffRows,
   };
 }
